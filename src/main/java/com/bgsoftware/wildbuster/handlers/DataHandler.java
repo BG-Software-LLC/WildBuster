@@ -15,6 +15,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.UUID;
 
@@ -49,6 +51,7 @@ public final class DataHandler {
             }while(file.exists());
 
             YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
+            List<BlockData> removedBlocks;
 
             synchronized (playerBuster) {
                 cfg.set("buster-name", playerBuster.getBusterName());
@@ -63,15 +66,17 @@ public final class DataHandler {
                     cfg.set("chunks." + index + ".z", playerBuster.getChunks().get(index).getZ());
                 }
 
-                for(BlockData blockData : playerBuster.getRemovedBlocks()){
-                    String path = "blocks." + blockData.getX() + "," + blockData.getY() + "," + blockData.getZ();
-                    cfg.set(path + ".type", blockData.getType().name());
-                    cfg.set(path + ".data", blockData.getData());
-                    cfg.set(path + ".combined", blockData.getCombinedId());
+                removedBlocks = new LinkedList<>(playerBuster.getRemovedBlocks());
+            }
 
-                    if(blockData.hasContents())
-                        ItemUtils.saveContents(blockData.getContents(), cfg.createSection(path + ".inventory"));
-                }
+            for(BlockData blockData : removedBlocks){
+                String path = "blocks." + blockData.getX() + "," + blockData.getY() + "," + blockData.getZ();
+                cfg.set(path + ".type", blockData.getType().name());
+                cfg.set(path + ".data", blockData.getData());
+                cfg.set(path + ".combined", blockData.getCombinedId());
+
+                if(blockData.hasContents())
+                    ItemUtils.saveContents(blockData.getContents(), cfg.createSection(path + ".inventory"));
             }
 
             try{
@@ -145,6 +150,9 @@ public final class DataHandler {
                     removedBlocks.add(blockData);
                 }
             }
+
+            if(cancelStatus)
+                Collections.reverse(removedBlocks);
 
             // Load player-buster to database
             // We load it on the second tick of the game so all the plugins can initliaze themselves
