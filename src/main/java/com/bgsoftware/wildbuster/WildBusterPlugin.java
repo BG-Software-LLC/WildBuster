@@ -9,6 +9,7 @@ import com.bgsoftware.common.updater.Updater;
 import com.bgsoftware.wildbuster.api.WildBuster;
 import com.bgsoftware.wildbuster.api.WildBusterAPI;
 import com.bgsoftware.wildbuster.api.handlers.BustersManager;
+import com.bgsoftware.wildbuster.api.objects.PlayerBuster;
 import com.bgsoftware.wildbuster.command.CommandsHandler;
 import com.bgsoftware.wildbuster.handlers.BustersHandler;
 import com.bgsoftware.wildbuster.handlers.DataHandler;
@@ -23,6 +24,7 @@ import org.bstats.bukkit.Metrics;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.lang.reflect.Field;
+import java.util.Timer;
 import java.util.logging.Level;
 
 public final class WildBusterPlugin extends JavaPlugin implements WildBuster {
@@ -97,6 +99,12 @@ public final class WildBusterPlugin extends JavaPlugin implements WildBuster {
     public void onDisable() {
         if (!shouldEnable)
             return;
+
+        for (PlayerBuster playerBuster : bustersManager.getPlayerBusters()) {
+            Timer busterTimer = playerBuster.getBusterTimer();
+            if (busterTimer != null)
+                busterTimer.cancel();
+        }
 
         dataHandler.saveBusters();
     }

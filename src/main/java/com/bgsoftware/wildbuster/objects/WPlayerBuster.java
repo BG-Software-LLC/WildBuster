@@ -231,8 +231,8 @@ public final class WPlayerBuster implements PlayerBuster {
                 currentLevel = Math.min(startingLevel, currentLevel);
             }
 
-            TimerUtils.runTimer(timer, () -> {
-                if (cancelStatus)
+            TimerUtils.runTimer(timer, this, () -> {
+                if (cancelStatus || !plugin.isEnabled())
                     return;
 
                 //Counter for skipped levels
@@ -353,7 +353,10 @@ public final class WPlayerBuster implements PlayerBuster {
 
         OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(uuid);
 
-        TimerUtils.runTimer(timer, () -> {
+        TimerUtils.runTimer(timer, this, () -> {
+            if (!plugin.isEnabled())
+                return;
+
             MultiBlockTask multiBlockTask = new MultiBlockTask(plugin, offlinePlayer, this, false);
 
             for (int index = 0; index < chunks.size() * 16 * 16 * levelsAmount; index++) {

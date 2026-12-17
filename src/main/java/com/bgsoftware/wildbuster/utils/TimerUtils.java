@@ -5,11 +5,13 @@ import java.util.TimerTask;
 
 public final class TimerUtils {
 
-    public static void runTimer(Timer timer, Runnable runnable, long period){
+    public static void runTimer(Timer timer, Object lock, Runnable runnable, long period){
         timer.scheduleAtFixedRate(new TimerTask() {
             @Override
             public void run() {
-                runnable.run();
+                synchronized (lock) {
+                    runnable.run();
+                }
             }
         }, 0L, period * 50);
     }

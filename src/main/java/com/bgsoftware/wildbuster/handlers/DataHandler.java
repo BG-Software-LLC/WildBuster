@@ -50,26 +50,28 @@ public final class DataHandler {
 
             YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
 
-            cfg.set("buster-name", playerBuster.getBusterName());
-            cfg.set("uuid", playerBuster.getUniqueID().toString());
-            cfg.set("cancel-status", playerBuster.isCancelled());
-            cfg.set("notify-status", playerBuster.isNotify());
-            cfg.set("current-level", playerBuster.getCurrentLevel());
-            cfg.set("world", playerBuster.getWorld().getName());
+            synchronized (playerBuster) {
+                cfg.set("buster-name", playerBuster.getBusterName());
+                cfg.set("uuid", playerBuster.getUniqueID().toString());
+                cfg.set("cancel-status", playerBuster.isCancelled());
+                cfg.set("notify-status", playerBuster.isNotify());
+                cfg.set("current-level", playerBuster.getCurrentLevel());
+                cfg.set("world", playerBuster.getWorld().getName());
 
-            for(int index = 0; index < playerBuster.getChunks().size(); index++) {
-                cfg.set("chunks." + index + ".x", playerBuster.getChunks().get(index).getX());
-                cfg.set("chunks." + index + ".z", playerBuster.getChunks().get(index).getZ());
-            }
+                for(int index = 0; index < playerBuster.getChunks().size(); index++) {
+                    cfg.set("chunks." + index + ".x", playerBuster.getChunks().get(index).getX());
+                    cfg.set("chunks." + index + ".z", playerBuster.getChunks().get(index).getZ());
+                }
 
-            for(BlockData blockData : playerBuster.getRemovedBlocks()){
-                String path = "blocks." + blockData.getX() + "," + blockData.getY() + "," + blockData.getZ();
-                cfg.set(path + ".type", blockData.getType().name());
-                cfg.set(path + ".data", blockData.getData());
-                cfg.set(path + ".combined", blockData.getCombinedId());
+                for(BlockData blockData : playerBuster.getRemovedBlocks()){
+                    String path = "blocks." + blockData.getX() + "," + blockData.getY() + "," + blockData.getZ();
+                    cfg.set(path + ".type", blockData.getType().name());
+                    cfg.set(path + ".data", blockData.getData());
+                    cfg.set(path + ".combined", blockData.getCombinedId());
 
-                if(blockData.hasContents())
-                    ItemUtils.saveContents(blockData.getContents(), cfg.createSection(path + ".inventory"));
+                    if(blockData.hasContents())
+                        ItemUtils.saveContents(blockData.getContents(), cfg.createSection(path + ".inventory"));
+                }
             }
 
             try{
