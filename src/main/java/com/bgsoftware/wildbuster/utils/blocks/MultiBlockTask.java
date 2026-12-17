@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public final class MultiBlockTask {
 
@@ -58,6 +59,9 @@ public final class MultiBlockTask {
 
         submitted = true;
 
+        if (!plugin.isEnabled())
+            return;
+
         if (Scheduler.isRegionScheduler() || Bukkit.isPrimaryThread()) {
             submitUpdateInternal(onFinish);
         } else {
@@ -69,25 +73,34 @@ public final class MultiBlockTask {
         List<Player> playerList = playerBuster.getNearbyPlayers();
 
         if (Scheduler.isRegionScheduler()) {
-            int curr = 0;
+            if (blocksCache.isEmpty() && onFinish != null)
+                Scheduler.runTask(onFinish);
+
+            AtomicInteger remainingChunks = new AtomicInteger(blocksCache.size());
             for (Map.Entry<ChunkPosition, List<BlockCache>> entry : blocksCache.entrySet()) {
                 ChunkPosition chunkPosition = entry.getKey();
-                boolean injectOnFinishCallback = ++curr == blocksCache.size();
-                Scheduler.runTask(Bukkit.getWorld(chunkPosition.getWorld()), chunkPosition.getX(), chunkPosition.getZ(),
-                        () -> updateChunk(chunkPosition, entry.getValue(), playerList,
-                                injectOnFinishCallback ? onFinish : null));
+                Scheduler.runTask(Bukkit.getWorld(chunkPosition.getWorld()), chunkPosition.getX(), chunkPosition.getZ(), () -> {
+                    try {
+                        updateChunk(chunkPosition, entry.getValue(), playerList);
+                    } finally {
+                        if (remainingChunks.decrementAndGet() == 0 && onFinish != null)
+                            onFinish.run();
+                    }
+                });
             }
         } else {
-            for (Map.Entry<ChunkPosition, List<BlockCache>> entry : blocksCache.entrySet()) {
-                updateChunk(entry.getKey(), entry.getValue(), playerList, null);
+            try {
+                for (Map.Entry<ChunkPosition, List<BlockCache>> entry : blocksCache.entrySet()) {
+                    updateChunk(entry.getKey(), entry.getValue(), playerList);
+                }
+            } finally {
+                if (onFinish != null)
+                    onFinish.run();
             }
-            if (onFinish != null)
-                onFinish.run();
         }
     }
 
-    private void updateChunk(ChunkPosition chunkPosition, List<BlockCache> blocksCache,
-                             List<Player> playerList, @Nullable Runnable onFinish) {
+    private void updateChunk(ChunkPosition chunkPosition, List<BlockCache> blocksCache, List<Player> playerList) {
         List<Location> blockLocations = new LinkedList<>();
 
         for (BlockCache blockCache : blocksCache) {
@@ -118,9 +131,6 @@ public final class MultiBlockTask {
 
         if (remover && tileEntities != null)
             plugin.getNMSAdapter().clearTileEntities(chunk, tileEntities);
-
-        if (onFinish != null)
-            onFinish.run();
     }
 
     private static class BlockCache {

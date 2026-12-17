@@ -58,6 +58,7 @@ public final class WPlayerBuster implements PlayerBuster {
     private Timer timer = null;
     private int currentLevel;
     private boolean cancelStatus;
+    private boolean pendingUpdate;
 
     public WPlayerBuster(Player player, Location placedLocation, ChunkBuster buster) {
         this(buster.getName(), player.getUniqueId(), placedLocation.getWorld(), false, true,
@@ -108,7 +109,7 @@ public final class WPlayerBuster implements PlayerBuster {
     private Chunk getOriginalChunk() {
         int radius = (int) Math.sqrt(chunks.size());
         Chunk minimumChunk = chunks.stream().min((o1, o2) -> {
-            if (o1.getX() < o2.getX() && o1.getZ() < o2.getZ())
+            if (o1.getX() < o2.getX() || (o1.getX() == o2.getX() && o1.getZ() < o2.getZ()))
                 return -1;
             else if (o1.getX() == o2.getX() && o1.getZ() == o2.getZ())
                 return 0;
@@ -116,7 +117,7 @@ public final class WPlayerBuster implements PlayerBuster {
                 return 1;
         }).orElse(chunks.get(0));
 
-        return minimumChunk.getWorld().getChunkAt(minimumChunk.getX() + radius, minimumChunk.getZ() + radius);
+        return minimumChunk.getWorld().getChunkAt(minimumChunk.getX() + radius / 2, minimumChunk.getZ() + radius / 2);
     }
 
     private void loadTileEntities() {
@@ -234,14 +235,26 @@ public final class WPlayerBuster implements PlayerBuster {
             }
 
             TimerUtils.runTimer(timer, this, () -> {
-                if (cancelStatus || !plugin.isEnabled())
+                if (cancelStatus || pendingUpdate || !plugin.isEnabled())
                     return;
 
                 //Counter for skipped levels
-                int levelsAmount = plugin.getSettings().bustingLevelsAmount, stopLevel = plugin.getSettings().stoppingLevel;
+                int levelsAmount = plugin.getSettings().bustingLevelsAmount;
+                int stopLevel = Math.max(plugin.getSettings().stoppingLevel, plugin.getNMSAdapter().getWorldMinHeight(world));
                 List<String> blockedMaterials = plugin.getSettings().blockedMaterials;
 
                 OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(uuid);
+
+                if (currentLevel < stopLevel) {
+                    ChunkBusterFinishEvent event = new ChunkBusterFinishEvent(this, ChunkBusterFinishEvent.FinishReason.BUSTER_FINISH);
+                    Bukkit.getPluginManager().callEvent(event);
+                    deleteBuster(false);
+
+                    if (offlinePlayer.isOnline())
+                        Locale.BUSTER_FINISHED.send(offlinePlayer.getPlayer());
+
+                    return;
+                }
 
                 MultiBlockTask multiBlockTask = new MultiBlockTask(plugin, offlinePlayer, this, true);
 
@@ -286,21 +299,17 @@ public final class WPlayerBuster implements PlayerBuster {
 
                 int currentLevelToNotify = currentLevel;
 
+                pendingUpdate = true;
+
                 multiBlockTask.submitUpdate(() -> {
+                    synchronized (this) {
+                        currentLevel -= levelsAmount;
+                        pendingUpdate = false;
+                    }
+
                     if (isNotify() && offlinePlayer.isOnline())
                         PlayerUtils.sendActionBar(offlinePlayer.getPlayer(), Locale.ACTIONBAR_BUSTER_MESSAGE, currentLevelToNotify);
                 });
-
-                currentLevel -= levelsAmount;
-
-                if (currentLevel < stopLevel) {
-                    ChunkBusterFinishEvent event = new ChunkBusterFinishEvent(this, ChunkBusterFinishEvent.FinishReason.BUSTER_FINISH);
-                    Bukkit.getPluginManager().callEvent(event);
-                    deleteBuster(false);
-
-                    if (offlinePlayer.isOnline())
-                        Locale.BUSTER_FINISHED.send(offlinePlayer.getPlayer());
-                }
             }, plugin.getSettings().bustingInterval);
 
         }, Scheduler::runTaskAsync);
@@ -320,7 +329,7 @@ public final class WPlayerBuster implements PlayerBuster {
             return;
         }
 
-        if (currentLevel < plugin.getSettings().minimumCancelLevel) {
+        if (currentLevel < plugin.getSettings().minimumCancelLevel || currentLevel < plugin.getSettings().stoppingLevel) {
             Locale.BELOW_MINIMUM_CANCEL.send(sender);
             return;
         }
@@ -333,7 +342,17 @@ public final class WPlayerBuster implements PlayerBuster {
                 return;
         }
 
-        runCancelTask();
+        if (timer != null)
+            timer.cancel();
+
+        synchronized (this) {
+            if (cancelStatus || currentLevel < plugin.getSettings().stoppingLevel) {
+                Locale.BELOW_MINIMUM_CANCEL.send(sender);
+                return;
+            }
+
+            runCancelTask();
+        }
 
         Locale.CANCELLED_BUSTER.send(sender, target.getName());
 
@@ -342,7 +361,7 @@ public final class WPlayerBuster implements PlayerBuster {
     }
 
     @Override
-    public void runCancelTask() {
+    public synchronized void runCancelTask() {
         if (timer != null)
             timer.cancel();
 
@@ -356,30 +375,37 @@ public final class WPlayerBuster implements PlayerBuster {
         OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(uuid);
 
         TimerUtils.runTimer(timer, this, () -> {
-            if (!plugin.isEnabled())
+            if (pendingUpdate || !plugin.isEnabled())
                 return;
+
+            if (removedBlocks.isEmpty()) {
+                ChunkBusterFinishEvent event = new ChunkBusterFinishEvent(this, ChunkBusterFinishEvent.FinishReason.CANCEL_FINISH);
+                Bukkit.getPluginManager().callEvent(event);
+                deleteBuster(true);
+                return;
+            }
 
             MultiBlockTask multiBlockTask = new MultiBlockTask(plugin, offlinePlayer, this, false);
 
-            for (int index = 0; index < chunks.size() * 16 * 16 * levelsAmount; index++) {
-                if (removedBlocks.isEmpty()) {
-                    ChunkBusterFinishEvent event = new ChunkBusterFinishEvent(this, ChunkBusterFinishEvent.FinishReason.CANCEL_FINISH);
-                    Bukkit.getPluginManager().callEvent(event);
-                    deleteBuster(true);
-                    break;
-                }
+            int blocksAmount = Math.min(removedBlocks.size(), chunks.size() * 16 * 16 * levelsAmount);
 
-                BlockData blockData = removedBlocks.get(0);
+            for (BlockData blockData : removedBlocks.subList(0, blocksAmount)) {
                 multiBlockTask.setBlock(blockData.getLocation(), WBlockData.AIR, blockData,
                         tileEntities.contains(blockData.getLocation()));
 
                 currentLevel = blockData.getY();
-                removedBlocks.remove(0);
             }
 
             int currentLevelToNotify = currentLevel;
 
+            pendingUpdate = true;
+
             multiBlockTask.submitUpdate(() -> {
+                synchronized (this) {
+                    removedBlocks.subList(0, blocksAmount).clear();
+                    pendingUpdate = false;
+                }
+
                 if (isNotify() && offlinePlayer.isOnline())
                     PlayerUtils.sendActionBar(offlinePlayer.getPlayer(), Locale.ACTIONBAR_CANCEL_MESSAGE, currentLevelToNotify);
             });
@@ -393,10 +419,11 @@ public final class WPlayerBuster implements PlayerBuster {
         if (giveBusterItem) {
             ItemStack dropItem = getChunkBuster().getBusterItem();
             if (pl != null) {
-                ItemUtils.addItem(dropItem, pl.getInventory(), pl.getLocation());
-            } else if (!removedBlocks.isEmpty()) {
-                Location dropLocation = removedBlocks.get(0).getLocation();
-                dropLocation.getWorld().dropItemNaturally(dropLocation, dropItem);
+                Scheduler.runTask(pl, () -> ItemUtils.addItem(dropItem, pl.getInventory(), pl.getLocation()));
+            } else {
+                int blockX = (originalChunk.getX() << 4) + 8, blockZ = (originalChunk.getZ() << 4) + 8;
+                Scheduler.runTask(originalChunk, () -> world.dropItemNaturally(
+                        new Location(world, blockX, world.getHighestBlockYAt(blockX, blockZ) + 1, blockZ), dropItem));
             }
         }
 
