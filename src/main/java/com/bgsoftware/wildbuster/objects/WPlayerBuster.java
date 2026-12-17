@@ -196,6 +196,8 @@ public final class WPlayerBuster implements PlayerBuster {
         if (cancelStatus)
             return;
 
+        currentLevel = Math.min(currentLevel, world.getMaxHeight() - 1);
+
         timer = new Timer();
 
         CompletableFuture<Boolean> completeLock = new CompletableFuture<>();

@@ -167,7 +167,7 @@ public final class NMSAdapterImpl implements NMSAdapter {
 
         int blockY = location.getBlockY();
 
-        return blockY >= 0 && blockY <= bukkitWorld.getMaxHeight();
+        return blockY >= 0 && blockY < bukkitWorld.getMaxHeight();
     }
 
     @Override

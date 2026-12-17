@@ -149,7 +149,7 @@ public abstract class AbstractNMSAdapter implements NMSAdapter {
         int blockY = location.getBlockY();
 
         return worldBorder.isInside(location) &&
-                blockY >= bukkitWorld.getMinHeight() && blockY <= bukkitWorld.getMaxHeight();
+                blockY >= bukkitWorld.getMinHeight() && blockY < bukkitWorld.getMaxHeight();
     }
 
     @Override

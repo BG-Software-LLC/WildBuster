@@ -235,7 +235,7 @@ public final class NMSAdapterImpl implements NMSAdapter {
         WorldBorder worldBorder = bukkitWorld.getWorldBorder();
         int blockY = location.getBlockY();
 
-        return worldBorder.isInside(location) && blockY >= 0 && blockY <= bukkitWorld.getMaxHeight();
+        return worldBorder.isInside(location) && blockY >= 0 && blockY < bukkitWorld.getMaxHeight();
     }
 
     @Override

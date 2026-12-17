@@ -180,7 +180,7 @@ public final class NMSAdapterImpl implements NMSAdapter {
 
         return blockX <= (centerX + radius) && blockX >= (centerX - radius) &&
                 blockZ <= (centerZ + radius) && blockZ >= (centerZ - radius) &&
-                blockY >= 0 && blockY <= bukkitWorld.getMaxHeight();
+                blockY >= 0 && blockY < bukkitWorld.getMaxHeight();
     }
 
     @Override
